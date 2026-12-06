@@ -54,3 +54,18 @@ export interface PantryItem {
 export interface ParsePantryResponse {
   items: PantryItem[];
 }
+
+// One line read off a photo of a handwritten shopping list. "confidence" is "low" when the
+// handwriting was hard to read and the name is a best guess.
+export interface HandwrittenListItem {
+  name: string;
+  quantity: number | null;
+  unit: string | null;
+  note: string | null;
+  aisle: Aisle;
+  confidence: "high" | "low";
+}
+
+export interface ParseHandwrittenListResponse {
+  items: HandwrittenListItem[];
+}

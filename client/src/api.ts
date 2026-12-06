@@ -1,5 +1,13 @@
 import { AISLES } from "./types";
-import type { Aisle, Ingredient, MergeResponse, ParsedIngredient, PantryScanResponse, ScanResponse } from "./types";
+import type {
+  Aisle,
+  HandwrittenListScanResponse,
+  Ingredient,
+  MergeResponse,
+  ParsedIngredient,
+  PantryScanResponse,
+  ScanResponse,
+} from "./types";
 
 // Empty by default: requests go to the same origin the page was loaded from (works from
 // any device on the network via the Vite dev server's /api proxy, see vite.config.ts).
@@ -31,6 +39,25 @@ export async function scanPantryPhotos(photos: Blob[]): Promise<PantryScanRespon
   photos.forEach((photo, idx) => form.append("photos", photo, `pantry-${idx}.jpg`));
 
   const res = await fetch(`${API_BASE}/api/scan-pantry`, {
+    method: "POST",
+    body: form,
+  });
+
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({ error: res.statusText }));
+    throw new Error(body.error || `Request failed: ${res.status}`);
+  }
+
+  return res.json();
+}
+
+/** Sends a photo of a handwritten shopping list and gets back the items on it. Doesn't touch the
+ * grocery list or saved recipes — the caller shows the items for review before adding them. */
+export async function scanHandwrittenList(photo: Blob): Promise<HandwrittenListScanResponse> {
+  const form = new FormData();
+  form.append("photo", photo, "list.jpg");
+
+  const res = await fetch(`${API_BASE}/api/scan-list`, {
     method: "POST",
     body: form,
   });

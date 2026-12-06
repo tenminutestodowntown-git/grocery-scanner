@@ -112,6 +112,32 @@ export interface PantryScanResponse {
   items: PantryScanItem[];
 }
 
+// One item read off a photo of a handwritten shopping list (see /api/scan-list). "confidence"
+// is "low" when the handwriting was hard to read and the name is a best guess.
+export interface HandwrittenListScanItem {
+  name: string;
+  quantity: number | null;
+  unit: string | null;
+  note: string | null;
+  aisle: string;
+  confidence: "high" | "low";
+}
+
+export interface HandwrittenListScanResponse {
+  items: HandwrittenListScanItem[];
+}
+
+// An editable row on the "Check your list" review screen, before it's added to the grocery list.
+export interface HandwrittenListReviewItem {
+  id: string;
+  name: string;
+  quantity: number | null;
+  unit: string | null;
+  note: string | null;
+  aisle: Aisle;
+  confidence?: "high" | "low";
+}
+
 // A cached "what's in my kitchen" photo — stored as just its resized dataUrl so it survives
 // reloads/navigation in localStorage without re-holding a Blob (which can't be persisted).
 // Reconstructed into a Blob only at scan-submit time (see image.ts's dataUrlToBlob).

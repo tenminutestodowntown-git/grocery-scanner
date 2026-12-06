@@ -5,6 +5,7 @@ import multer from "multer";
 import { parseRecipeImage } from "./parseRecipe.js";
 import { parsePantryImage } from "./parsePantry.js";
 import { categorizeItem } from "./categorizeItem.js";
+import { parseHandwrittenListImage } from "./parseHandwrittenList.js";
 import { mergeIngredients, removeRecipeFromList } from "./merge.js";
 import type { Ingredient, ParsedIngredient, PantryItem } from "./types.js";
 
@@ -106,6 +107,30 @@ app.post("/api/scan-pantry", upload.array("photos", 6), async (req, res) => {
     }
 
     res.json({ items: Array.from(merged.values()) });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: err instanceof Error ? err.message : "Unknown error" });
+  }
+});
+
+// Reads a photo of a handwritten shopping list and returns its items. Like /api/scan-pantry it
+// doesn't touch the list: the client shows the items for review, then adds them via /api/merge
+// as manual entries (no recipe is saved).
+app.post("/api/scan-list", upload.single("photo"), async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ error: "No photo uploaded" });
+    }
+    if (!process.env.ANTHROPIC_API_KEY) {
+      return res.status(500).json({ error: "Server is missing ANTHROPIC_API_KEY" });
+    }
+    const allowed = ["image/jpeg", "image/png", "image/webp", "image/gif"] as const;
+    const mediaType = req.file.mimetype as (typeof allowed)[number];
+    if (!allowed.includes(mediaType)) {
+      return res.status(400).json({ error: `Unsupported image type: ${req.file.mimetype}` });
+    }
+    const parsed = await parseHandwrittenListImage(req.file.buffer.toString("base64"), mediaType);
+    res.json(parsed);
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: err instanceof Error ? err.message : "Unknown error" });

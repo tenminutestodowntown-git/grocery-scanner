@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import "./App.css";
 import { AISLES, MANUAL_ENTRY_SOURCE, RAN_OUT_SOURCE } from "./types";
-import type { Aisle, Ingredient, KitchenItem, PantryPhoto, Recipe } from "./types";
+import type { Aisle, HandwrittenListReviewItem, Ingredient, KitchenItem, PantryPhoto, Recipe } from "./types";
 import {
   loadList,
   saveList,
@@ -15,6 +15,7 @@ import {
 import {
   scanRecipePhoto,
   scanPantryPhotos,
+  scanHandwrittenList,
   mergeRecipeIntoList,
   removeRecipeFromList as removeRecipeFromListApi,
   categorizeItemName,
@@ -28,7 +29,7 @@ type Status =
   | { kind: "error"; message: string }
   | { kind: "done"; recipeName: string; cookbookName?: string | null; pageNumber?: string | null };
 type RecipeFilter = "all" | "favorites";
-type View = "home" | "list" | "recipes" | "kitchen" | "kitchenScan" | "kitchenReview" | "help";
+type View = "home" | "list" | "recipes" | "kitchen" | "kitchenScan" | "kitchenReview" | "listReview" | "help";
 
 function formatQuantity(item: { quantity: number | null; unit: string | null }): string {
   const parts: string[] = [];
@@ -503,6 +504,9 @@ export default function App() {
   const [kitchen, setKitchen] = useState<KitchenItem[]>(() => loadKitchen());
   const [pantryPhotos, setPantryPhotos] = useState<PantryPhoto[]>(() => loadPantryPhotos());
   const [pantryReview, setPantryReview] = useState<KitchenItem[]>([]);
+  // Items read off a handwritten-list photo, shown on the "listReview" screen before adding.
+  const [listPhotoReview, setListPhotoReview] = useState<HandwrittenListReviewItem[]>([]);
+  const listPhotoInputRef = useRef<HTMLInputElement>(null);
   const pantryFileInputRef = useRef<HTMLInputElement>(null);
   const [addKitchenItemOpen, setAddKitchenItemOpen] = useState(false);
   const [manualKitchenName, setManualKitchenName] = useState("");
@@ -809,6 +813,85 @@ export default function App() {
       setManualAisle("Other");
       listAutoAisle.reset();
       setAddItemOpen(false);
+    } catch (err) {
+      setStatus({ kind: "error", message: err instanceof Error ? err.message : "Something went wrong" });
+    }
+  }
+
+  // ---- Handwritten list photo: read it, review the items, then add them as manual entries.
+  // No recipe is saved; the items join the list the same way "+ Add item" does.
+  function openListPhotoScanner() {
+    listPhotoInputRef.current?.click();
+  }
+
+  async function handleListPhotoChosen(file: File) {
+    setStatus({ kind: "scanning" });
+    try {
+      const { blob } = await resizeImage(file);
+      const result = await scanHandwrittenList(blob);
+      setListPhotoReview(
+        result.items.map((item) => ({
+          id: newId(),
+          name: item.name,
+          quantity: item.quantity,
+          unit: item.unit,
+          note: item.note,
+          aisle: (AISLES as readonly string[]).includes(item.aisle) ? (item.aisle as Aisle) : "Other",
+          confidence: item.confidence,
+        }))
+      );
+      setStatus({ kind: "idle" });
+      setView("listReview");
+    } catch (err) {
+      setStatus({ kind: "error", message: err instanceof Error ? err.message : "Couldn't read that list" });
+    }
+  }
+
+  function onListPhotoInputChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (file) handleListPhotoChosen(file);
+    e.target.value = "";
+  }
+
+  function updateListPhotoReviewItem(id: string, patch: Partial<HandwrittenListReviewItem>) {
+    setListPhotoReview((prev) => prev.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+  }
+
+  function removeListPhotoReviewItem(id: string) {
+    setListPhotoReview((prev) => prev.filter((item) => item.id !== id));
+  }
+
+  function addListPhotoReviewBlank() {
+    setListPhotoReview((prev) => [...prev, { id: newId(), name: "", quantity: null, unit: null, note: null, aisle: "Other" }]);
+  }
+
+  function cancelListPhotoReview() {
+    setListPhotoReview([]);
+    setStatus({ kind: "idle" });
+    goTo("list");
+  }
+
+  async function saveListPhotoReview() {
+    const items = listPhotoReview.filter((item) => item.name.trim());
+    if (items.length === 0) return;
+    setStatus({ kind: "scanning" });
+    try {
+      const result = await mergeRecipeIntoList(
+        items.map((item) => ({
+          name: item.name.trim(),
+          quantity: item.quantity !== null && Number.isFinite(item.quantity) ? item.quantity : null,
+          unit: item.unit,
+          note: item.note,
+          aisle: item.aisle,
+        })),
+        MANUAL_ENTRY_SOURCE,
+        list
+      );
+      setList(result.list);
+      setListPhotoReview([]);
+      setStatus({ kind: "idle" });
+      setToast(`Added ${items.length} item${items.length === 1 ? "" : "s"} to your list`);
+      goTo("list");
     } catch (err) {
       setStatus({ kind: "error", message: err instanceof Error ? err.message : "Something went wrong" });
     }
@@ -1366,6 +1449,14 @@ export default function App() {
         onChange={onPantryFileInputChange}
         style={{ display: "none" }}
       />
+      <input
+        ref={listPhotoInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        onChange={onListPhotoInputChange}
+        style={{ display: "none" }}
+      />
 
       {/* ---------------- HOME ---------------- */}
       {view === "home" && (
@@ -1513,10 +1604,16 @@ export default function App() {
             </div>
           </header>
 
-          <button className="add-another-pill" onClick={openScanner} disabled={status.kind === "scanning"}>
-            <IconCamera color="var(--accent)" />
-            {status.kind === "scanning" ? "Working…" : "Add another recipe"}
-          </button>
+          <div className="add-pill-row">
+            <button className="add-another-pill" onClick={openScanner} disabled={status.kind === "scanning"}>
+              <IconCamera color="var(--accent)" />
+              {status.kind === "scanning" ? "Working…" : "Add another recipe"}
+            </button>
+            <button className="add-another-pill" onClick={openListPhotoScanner} disabled={status.kind === "scanning"}>
+              <IconNote color="var(--accent)" />
+              Snap a handwritten list
+            </button>
+          </div>
 
           {status.kind === "error" && <p className="error-text">{status.message}</p>}
           {status.kind === "done" && (
@@ -2040,6 +2137,84 @@ export default function App() {
       )}
 
       {/* ---------------- KITCHEN SCAN REVIEW ---------------- */}
+      {/* ---------------- HANDWRITTEN LIST REVIEW ---------------- */}
+      {view === "listReview" && (
+        <div className="screen">
+          <header className="page-header">
+            <button className="back-link" onClick={cancelListPhotoReview} aria-label="Back">
+              <IconChevronLeft />
+            </button>
+            <h1>Check your list</h1>
+          </header>
+
+          <p className="subtitle">Fix anything we misread, then add it to your Grocery List.</p>
+          {status.kind === "error" && <p className="error-text">{status.message}</p>}
+
+          <div className="kitchen-review-list">
+            {listPhotoReview.length === 0 && (
+              <p className="empty-state small">We couldn't read any items. Add them by hand below, or go back and try another photo.</p>
+            )}
+            {listPhotoReview.map((item) => (
+              <div key={item.id} className="kitchen-review-row list-review-row">
+                <input
+                  className="manual-input manual-input-name"
+                  placeholder="Item name"
+                  value={item.name}
+                  onChange={(e) => updateListPhotoReviewItem(item.id, { name: e.target.value })}
+                />
+                <input
+                  className="manual-input manual-input-qty"
+                  placeholder="Qty"
+                  inputMode="decimal"
+                  value={item.quantity ?? ""}
+                  onChange={(e) => {
+                    const v = e.target.value.trim();
+                    updateListPhotoReviewItem(item.id, { quantity: v === "" ? null : Number(v) });
+                  }}
+                />
+                <button className="remove-circle" onClick={() => removeListPhotoReviewItem(item.id)} aria-label={`Remove ${item.name || "item"}`}>
+                  <IconX />
+                </button>
+                <div className="list-review-meta">
+                  <select
+                    className="manual-input manual-input-aisle"
+                    value={item.aisle}
+                    onChange={(e) => updateListPhotoReviewItem(item.id, { aisle: e.target.value as Aisle })}
+                    aria-label={`Aisle for ${item.name || "item"}`}
+                  >
+                    {AISLES.map((a) => (
+                      <option key={a} value={a}>
+                        {a}
+                      </option>
+                    ))}
+                  </select>
+                  {item.unit && <span className="list-review-detail">{item.unit}</span>}
+                  {item.note && <span className="list-review-detail">{item.note}</span>}
+                  {item.confidence === "low" && <span className="confidence-badge">best guess</span>}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <button className="secondary-button" onClick={addListPhotoReviewBlank}>
+            + Add item
+          </button>
+
+          <div className="kitchen-scan-actions">
+            <button className="secondary-button" onClick={cancelListPhotoReview}>
+              Cancel
+            </button>
+            <button
+              className="secondary-button primary-ish"
+              onClick={saveListPhotoReview}
+              disabled={status.kind === "scanning" || listPhotoReview.every((item) => !item.name.trim())}
+            >
+              {status.kind === "scanning" ? "Adding…" : "Add to Grocery List"}
+            </button>
+          </div>
+        </div>
+      )}
+
       {view === "kitchenReview" && (
         <div className="screen">
           <header className="page-header">

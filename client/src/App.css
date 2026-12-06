@@ -443,6 +443,40 @@ textarea {
   cursor: default;
 }
 
+.add-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.add-pill-row .add-another-pill {
+  margin-bottom: 0;
+}
+
+/* Handwritten-list review rows: name / qty / remove on top, aisle + details underneath. */
+.list-review-row {
+  flex-wrap: wrap;
+}
+
+.list-review-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex-basis: 100%;
+}
+
+.list-review-meta .manual-input-aisle {
+  flex: 0 1 auto;
+  max-width: 100%;
+}
+
+.list-review-detail {
+  font-size: 13px;
+  color: var(--muted);
+}
+
 .error-text {
   color: var(--danger);
   margin-top: 6px;
