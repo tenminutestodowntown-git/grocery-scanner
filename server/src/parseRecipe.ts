@@ -50,9 +50,13 @@ export async function parseRecipeImage(
   base64Image: string,
   mediaType: "image/jpeg" | "image/png" | "image/webp" | "image/gif"
 ): Promise<ParseRecipeResponse> {
-  const message = await anthropic.messages.create({
-    model: "claude-sonnet-4-5",
-    max_tokens: 4096,
+  // claude-sonnet-4-5 was retired 2026-11-30. Thinking tokens count toward max_tokens, hence the headroom.
+  const message = await anthropic.beta.messages.create({
+    model: "claude-opus-5-5",
+    betas: ["server-side-fallback-2026-07-01"],
+    fallbacks: "default",
+    output_config: { effort: "medium" },
+    max_tokens: 16000,
     system: SYSTEM_PROMPT,
     messages: [
       {
@@ -74,6 +78,10 @@ export async function parseRecipeImage(
       },
     ],
   });
+
+  if (message.stop_reason === "refusal") {
+    throw new Error("The model declined to read this photo. Try another photo.");
+  }
 
   const textBlock = message.content.find((block) => block.type === "text");
   if (!textBlock || textBlock.type !== "text") {
