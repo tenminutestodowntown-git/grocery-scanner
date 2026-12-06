@@ -900,6 +900,10 @@ textarea {
   padding: 0 20px;
 }
 
+.empty-state .secondary-button {
+  margin-top: 14px;
+}
+
 .empty-state.small {
   margin-top: 12px;
   padding: 0;

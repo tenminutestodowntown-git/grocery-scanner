@@ -1301,6 +1301,53 @@ export default function App() {
     dragStartY.current = null;
   }
 
+  // Manual "+ Add item" form for the Grocery List, shown from both the populated and empty list.
+  const listManualAddCard = addItemOpen && (
+    <div className="manual-add-card">
+      <input
+        className="manual-input manual-input-name"
+        placeholder="Ingredient name"
+        value={manualName}
+        onChange={(e) => setManualName(e.target.value)}
+        onBlur={listAutoAisle.onNameBlur}
+        autoFocus
+      />
+      <input
+        className="manual-input manual-input-qty"
+        placeholder="Qty"
+        inputMode="decimal"
+        value={manualQty}
+        onChange={(e) => setManualQty(e.target.value)}
+      />
+      <input
+        className="manual-input manual-input-unit"
+        placeholder="Unit"
+        value={manualUnit}
+        onChange={(e) => setManualUnit(e.target.value)}
+      />
+      <select
+        className="manual-input manual-input-aisle"
+        value={manualAisle}
+        onChange={(e) => listAutoAisle.onAisleChange(e.target.value as Aisle)}
+      >
+        {AISLES.map((a) => (
+          <option key={a} value={a}>
+            {a}
+          </option>
+        ))}
+      </select>
+      {listAutoAisle.guessing && <div className="manual-aisle-hint">Picking an aisle…</div>}
+      <div className="manual-add-actions">
+        <button className="secondary-button" onClick={() => setAddItemOpen(false)}>
+          Cancel
+        </button>
+        <button className="secondary-button primary-ish" onClick={handleManualAdd} disabled={!manualName.trim()}>
+          Add
+        </button>
+      </div>
+    </div>
+  );
+
   return (
     <div className="app">
       <input
@@ -1511,51 +1558,7 @@ export default function App() {
                 </button>
               </div>
 
-              {addItemOpen && (
-                <div className="manual-add-card">
-                  <input
-                    className="manual-input manual-input-name"
-                    placeholder="Ingredient name"
-                    value={manualName}
-                    onChange={(e) => setManualName(e.target.value)}
-                    onBlur={listAutoAisle.onNameBlur}
-                    autoFocus
-                  />
-                  <input
-                    className="manual-input manual-input-qty"
-                    placeholder="Qty"
-                    inputMode="decimal"
-                    value={manualQty}
-                    onChange={(e) => setManualQty(e.target.value)}
-                  />
-                  <input
-                    className="manual-input manual-input-unit"
-                    placeholder="Unit"
-                    value={manualUnit}
-                    onChange={(e) => setManualUnit(e.target.value)}
-                  />
-                  <select
-                    className="manual-input manual-input-aisle"
-                    value={manualAisle}
-                    onChange={(e) => listAutoAisle.onAisleChange(e.target.value as Aisle)}
-                  >
-                    {AISLES.map((a) => (
-                      <option key={a} value={a}>
-                        {a}
-                      </option>
-                    ))}
-                  </select>
-                  {listAutoAisle.guessing && <div className="manual-aisle-hint">Picking an aisle…</div>}
-                  <div className="manual-add-actions">
-                    <button className="secondary-button" onClick={() => setAddItemOpen(false)}>
-                      Cancel
-                    </button>
-                    <button className="secondary-button primary-ish" onClick={handleManualAdd} disabled={!manualName.trim()}>
-                      Add
-                    </button>
-                  </div>
-                </div>
-              )}
+              {listManualAddCard}
 
               {recipeNamesInCurrentList.length > 0 && (
                 <div
@@ -1678,9 +1681,17 @@ export default function App() {
               </div>
             </>
           ) : (
-            <div className="empty-state">
-              <p>No items yet. Take a photo of a recipe's ingredient list to get started.</p>
-            </div>
+            <>
+              <div className="empty-state">
+                <p>No items yet. Take a photo of a recipe's ingredient list to get started, or add items by hand.</p>
+                {!addItemOpen && (
+                  <button onClick={() => setAddItemOpen(true)} className="secondary-button">
+                    + Add item
+                  </button>
+                )}
+              </div>
+              {listManualAddCard}
+            </>
           )}
         </div>
       )}
